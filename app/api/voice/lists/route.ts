@@ -1,0 +1,81 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase';
+import Papa from 'papaparse';
+import { normalizePhone, isValidPhone } from '@/lib/phone-utils';
+
+export async function GET() {
+  const { data, error } = await supabaseAdmin
+    .from('voice_call_lists')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json(data);
+}
+
+export async function POST(req: NextRequest) {
+  const { name, assistantId, phoneNumberId, csvText } = await req.json();
+
+  if (!name || !assistantId || !phoneNumberId) {
+    return NextResponse.json({ error: 'name, assistantId, and phoneNumberId required' }, { status: 400 });
+  }
+
+  let contacts: Array<{ phone: string; name: string | null }> = [];
+
+  if (csvText) {
+    const parsed = Papa.parse<Record<string, string>>(csvText, { header: true, skipEmptyLines: true });
+    for (const row of parsed.data) {
+      const rawPhone = row.phone || row.Phone || row['Phone Number'] || Object.values(row)[0];
+      if (!rawPhone) continue;
+      const phone = normalizePhone(rawPhone);
+      if (isValidPhone(phone)) {
+        contacts.push({
+          phone,
+          name: row.name || row.Name || row['Full Name'] || null,
+        });
+      }
+    }
+  }
+
+  const { data: list, error } = await supabaseAdmin
+    .from('voice_call_lists')
+    .insert({
+      name,
+      assistant_id: assistantId,
+      phone_number_id: phoneNumberId,
+      total_contacts: contacts.length,
+    })
+    .select()
+    .single();
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  if (contacts.length > 0) {
+    const BATCH = 500;
+    for (let i = 0; i < contacts.length; i += BATCH) {
+      const batch = contacts.slice(i, i + BATCH).map((c) => ({
+        list_id: list.id,
+        phone: c.phone,
+        name: c.name,
+      }));
+      await supabaseAdmin.from('voice_call_list_contacts').insert(batch);
+    }
+  }
+
+  return NextResponse.json(list, { status: 201 });
+}
+
+export async function PUT(req: NextRequest) {
+  const { id, status } = await req.json();
+  if (!id || !status) {
+    return NextResponse.json({ error: 'id and status required' }, { status: 400 });
+  }
+
+  const { error } = await supabaseAdmin
+    .from('voice_call_lists')
+    .update({ status })
+    .eq('id', id);
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  return NextResponse.json({ success: true });
+}
