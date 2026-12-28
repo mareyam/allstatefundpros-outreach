@@ -109,6 +109,7 @@ export async function POST(req: NextRequest) {
       .insert({
         vapi_call_id: vapiCall.id,
         phone,
+        name: name || null,
         assistant_id: assistantId,
         phone_number_id: phoneNumberId,
         status: vapiCall.status || 'queued',
@@ -165,6 +166,7 @@ async function dialFromList(listId: string) {
         contact_id: nextContact.id,
         vapi_call_id: vapiCall.id,
         phone: nextContact.phone,
+        name: nextContact.name || null,
         assistant_id: list.assistant_id,
         phone_number_id: list.phone_number_id,
         status: vapiCall.status || 'queued',

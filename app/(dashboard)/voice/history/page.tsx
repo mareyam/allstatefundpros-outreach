@@ -131,6 +131,7 @@ export default function CallHistoryPage() {
           <thead>
             <tr className="border-b border-border bg-muted/50">
               <th className="text-left px-6 py-3 text-sm font-medium text-muted-foreground">Phone</th>
+              <th className="text-left px-6 py-3 text-sm font-medium text-muted-foreground">Name</th>
               <th className="text-left px-6 py-3 text-sm font-medium text-muted-foreground">Status</th>
               <th className="text-left px-6 py-3 text-sm font-medium text-muted-foreground">Outcome</th>
               <th className="text-left px-6 py-3 text-sm font-medium text-muted-foreground">Duration</th>
@@ -141,13 +142,14 @@ export default function CallHistoryPage() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={7} className="px-6 py-12 text-center text-muted-foreground">Loading...</td></tr>
+              <tr><td colSpan={8} className="px-6 py-12 text-center text-muted-foreground">Loading...</td></tr>
             ) : calls.length === 0 ? (
-              <tr><td colSpan={7} className="px-6 py-12 text-center text-muted-foreground">No calls found.</td></tr>
+              <tr><td colSpan={8} className="px-6 py-12 text-center text-muted-foreground">No calls found.</td></tr>
             ) : (
               calls.map((call) => (
                 <tr key={call.id} className="border-b border-border hover:bg-muted/30">
                   <td className="px-6 py-4 font-mono text-sm">{call.phone}</td>
+                  <td className="px-6 py-4 text-sm">{call.name || '—'}</td>
                   <td className="px-6 py-4">
                     <Badge variant={call.status === 'ended' ? 'muted' : call.status === 'queued' ? 'warning' : 'primary'}>
                       {call.status}

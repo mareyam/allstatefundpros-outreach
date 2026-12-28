@@ -137,6 +137,7 @@ export interface VoiceCall {
   contact_id: string | null;
   vapi_call_id: string | null;
   phone: string;
+  name: string | null;
   assistant_id: string;
   phone_number_id: string;
   status: CallStatus;
