@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import type { VoiceCallList } from '@/lib/types';
@@ -18,19 +18,24 @@ export default function CallingListsPage() {
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [showAddContact, setShowAddContact] = useState(false);
+  const [showDialSingle, setShowDialSingle] = useState(false);
   const [selectedList, setSelectedList] = useState<VoiceCallList | null>(null);
   const [contacts, setContacts] = useState<ListContact[]>([]);
   const [loadingContacts, setLoadingContacts] = useState(false);
 
   const [name, setName] = useState('');
-  const [assistantId, setAssistantId] = useState('');
-  const [phoneNumberId, setPhoneNumberId] = useState('');
   const [csvText, setCsvText] = useState('');
   const [creating, setCreating] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [contactPhone, setContactPhone] = useState('');
   const [contactName, setContactName] = useState('');
   const [addingContact, setAddingContact] = useState(false);
+
+  const [dialPhone, setDialPhone] = useState('');
+  const [dialName, setDialName] = useState('');
+  const [dialing, setDialing] = useState(false);
+  const [dialResult, setDialResult] = useState<string | null>(null);
 
   async function load() {
     try {
@@ -51,18 +56,29 @@ export default function CallingListsPage() {
     finally { setLoadingContacts(false); }
   }
 
+  function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      setCsvText(evt.target?.result as string);
+    };
+    reader.readAsText(file);
+  }
+
   async function handleCreate() {
     setCreating(true);
     try {
       const res = await fetch('/api/voice/lists', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, assistantId, phoneNumberId, csvText }),
+        body: JSON.stringify({ name, csvText }),
       });
       if (res.ok) {
         setShowCreate(false);
         setName('');
         setCsvText('');
+        if (fileInputRef.current) fileInputRef.current.value = '';
         await load();
       }
     } catch { /* */ }
@@ -94,6 +110,30 @@ export default function CallingListsPage() {
     finally { setAddingContact(false); }
   }
 
+  async function handleDialSingle() {
+    if (!dialPhone) return;
+    setDialing(true);
+    setDialResult(null);
+    try {
+      const res = await fetch('/api/voice/call', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: dialPhone, name: dialName || undefined }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setDialResult(`Call initiated — Status: ${data.callStatus || 'queued'}`);
+        setDialPhone('');
+        setDialName('');
+      } else {
+        setDialResult(`Error: ${data.error || 'Call failed'}`);
+      }
+    } catch {
+      setDialResult('Error: Network error');
+    }
+    finally { setDialing(false); }
+  }
+
   async function handleCall(phone: string, contactId: string) {
     if (!selectedList) return;
     try {
@@ -119,12 +159,43 @@ export default function CallingListsPage() {
           <p className="text-muted-foreground mt-1">Manage your Voice AI calling lists</p>
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" onClick={() => { setShowDialSingle(!showDialSingle); setDialResult(null); }}>
+            Dial Number
+          </Button>
           {selectedList && (
             <Button variant="outline" onClick={() => setShowAddContact(!showAddContact)}>+ Add Contact</Button>
           )}
           <Button onClick={() => setShowCreate(!showCreate)}>+ New List</Button>
         </div>
       </div>
+
+      {/* Dial Single Number */}
+      {showDialSingle && (
+        <div className="bg-card rounded-xl border border-border p-6 mb-6 max-w-lg space-y-4">
+          <h2 className="text-lg font-semibold">Dial a Single Number</h2>
+          <div>
+            <label className="block text-sm font-medium mb-1">Phone Number</label>
+            <input type="tel" value={dialPhone} onChange={(e) => setDialPhone(e.target.value)}
+              className="w-full border border-border rounded-lg px-4 py-2 bg-background" placeholder="+12125551234" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium mb-1">Name (optional)</label>
+            <input type="text" value={dialName} onChange={(e) => setDialName(e.target.value)}
+              className="w-full border border-border rounded-lg px-4 py-2 bg-background" placeholder="John Smith" />
+          </div>
+          {dialResult && (
+            <div className={`text-sm px-3 py-2 rounded-lg ${dialResult.startsWith('Error') ? 'bg-red-500/10 text-red-400' : 'bg-green-500/10 text-green-400'}`}>
+              {dialResult}
+            </div>
+          )}
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => { setShowDialSingle(false); setDialResult(null); }}>Cancel</Button>
+            <Button onClick={handleDialSingle} disabled={dialing || !dialPhone}>
+              {dialing ? 'Calling...' : 'Call Now'}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Add Contact Form */}
       {showAddContact && selectedList && (
@@ -156,27 +227,23 @@ export default function CallingListsPage() {
           <div>
             <label className="block text-sm font-medium mb-1">List Name</label>
             <input type="text" value={name} onChange={(e) => setName(e.target.value)}
-              className="w-full border border-border rounded-lg px-4 py-2 bg-background" />
+              className="w-full border border-border rounded-lg px-4 py-2 bg-background" placeholder="e.g. December Leads" />
           </div>
           <div>
-            <label className="block text-sm font-medium mb-1">VAPI Assistant ID</label>
-            <input type="text" value={assistantId} onChange={(e) => setAssistantId(e.target.value)}
-              className="w-full border border-border rounded-lg px-4 py-2 bg-background" placeholder="asst_..." />
+            <label className="block text-sm font-medium mb-1">Upload CSV</label>
+            <input ref={fileInputRef} type="file" accept=".csv" onChange={handleFileUpload}
+              className="w-full border border-border rounded-lg px-4 py-2 bg-background text-sm file:mr-4 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-sm file:bg-primary/20 file:text-primary cursor-pointer" />
+            <p className="text-xs text-muted-foreground mt-1">CSV should have columns: phone, name</p>
           </div>
           <div>
-            <label className="block text-sm font-medium mb-1">VAPI Phone Number ID</label>
-            <input type="text" value={phoneNumberId} onChange={(e) => setPhoneNumberId(e.target.value)}
-              className="w-full border border-border rounded-lg px-4 py-2 bg-background" />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">Contacts (CSV: phone, name)</label>
-            <textarea value={csvText} onChange={(e) => setCsvText(e.target.value)} rows={6}
+            <label className="block text-sm font-medium mb-1">Or paste contacts (CSV format)</label>
+            <textarea value={csvText} onChange={(e) => setCsvText(e.target.value)} rows={4}
               className="w-full border border-border rounded-lg px-4 py-2 bg-background font-mono text-sm"
               placeholder={"phone,name\n+12125551234,John Smith\n+12125555678,Jane Doe"} />
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => setShowCreate(false)}>Cancel</Button>
-            <Button onClick={handleCreate} disabled={creating || !name || !assistantId || !phoneNumberId}>
+            <Button onClick={handleCreate} disabled={creating || !name}>
               {creating ? 'Creating...' : 'Create List'}
             </Button>
           </div>

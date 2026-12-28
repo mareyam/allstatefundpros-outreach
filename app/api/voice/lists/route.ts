@@ -49,10 +49,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true }, { status: 201 });
   }
 
-  const { name, assistantId, phoneNumberId, csvText } = body;
+  const { name, csvText } = body;
+  const assistantId = body.assistantId || process.env.VAPI_ASSISTANT_ID;
+  const phoneNumberId = body.phoneNumberId || process.env.VAPI_PHONE_NUMBER_ID;
 
-  if (!name || !assistantId || !phoneNumberId) {
-    return NextResponse.json({ error: 'name, assistantId, and phoneNumberId required' }, { status: 400 });
+  if (!name) {
+    return NextResponse.json({ error: 'name required' }, { status: 400 });
+  }
+  if (!assistantId || !phoneNumberId) {
+    return NextResponse.json({ error: 'VAPI assistant or phone number not configured' }, { status: 500 });
   }
 
   let contacts: Array<{ phone: string; name: string | null }> = [];
