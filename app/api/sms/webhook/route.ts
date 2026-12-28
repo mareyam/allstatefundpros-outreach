@@ -4,6 +4,17 @@ import { classifyReply } from '@/lib/sms-provider';
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
+
+  // Manual test: /api/sms/webhook?test=true&from=+1234567890&body=YES
+  if (searchParams.get('test') === 'true') {
+    const from = searchParams.get('from');
+    const body = searchParams.get('body');
+    if (!from || !body) {
+      return NextResponse.json({ error: 'Provide from and body params' }, { status: 400 });
+    }
+    return handleInbound({ type: 'Inbound', from, body, messageId: `test-${Date.now()}` });
+  }
+
   if (searchParams.get('list') !== 'true') {
     return NextResponse.json({ status: 'webhook active' });
   }

@@ -12,7 +12,10 @@ export default function SuppressionsPage() {
     async function load() {
       try {
         const res = await fetch('/api/contacts?type=suppressions');
-        if (res.ok) setSuppressions(await res.json());
+        if (res.ok) {
+          const json = await res.json();
+          setSuppressions(json.data || []);
+        }
       } catch { /* */ }
       finally { setLoading(false); }
     }
