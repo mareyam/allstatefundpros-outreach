@@ -172,6 +172,31 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // Add inbound-only phones (people who texted us but aren't in a campaign or manual outbound)
+  const { data: inboundOnly } = await supabaseAdmin
+    .from('sms_replies')
+    .select('phone, body, created_at, classification')
+    .order('created_at', { ascending: false });
+
+  for (const reply of (inboundOnly || [])) {
+    if (reply.phone && !phoneMap.has(reply.phone)) {
+      const item: ConvItem = {
+        id: `inbound-${reply.phone}`,
+        phone: reply.phone,
+        firstName: null,
+        lastName: null,
+        company: null,
+        campaignName: 'Inbound',
+        lastMessage: (reply.body || '').substring(0, 80),
+        lastDate: reply.created_at,
+        hasReply: true,
+        replyClassification: reply.classification,
+      };
+      phoneMap.set(reply.phone, item);
+      conversations.push(item);
+    }
+  }
+
   // Batch-fetch last messages and replies instead of N+1 per-conversation queries
   const allPhones = conversations.map(c => c.phone);
   const allContactIds = (msgContacts || []).map(c => c.id);
