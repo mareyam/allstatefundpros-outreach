@@ -1,29 +1,15 @@
-import { NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
-  const { data: campaigns } = await supabaseAdmin
-    .from('sms_campaigns')
-    .select('id')
-    .eq('status', 'active');
-
-  if (!campaigns || campaigns.length === 0) {
-    return NextResponse.json({ message: 'No active campaigns' });
+export async function GET(req: NextRequest) {
+  const secret = req.headers.get('x-cron-secret') || req.nextUrl.searchParams.get('secret');
+  if (secret !== process.env.CRON_SECRET) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const results = [];
-
-  for (const campaign of campaigns) {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/api/sms/send`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ campaignId: campaign.id, sendType: 'morning' }),
-    });
-    const data = await res.json();
-    results.push({ campaignId: campaign.id, ...data });
-  }
-
-  return NextResponse.json({ results });
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+  const res = await fetch(`${baseUrl}/api/cron/send?secret=${encodeURIComponent(secret)}&sendType=morning`);
+  const data = await res.json();
+  return NextResponse.json(data, { status: res.status });
 }

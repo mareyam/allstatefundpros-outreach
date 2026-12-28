@@ -47,7 +47,9 @@ interface BulkSmsResponse {
 }
 
 async function sendilloFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${SENDILLO_API_URL}${endpoint}`, {
+  const url = `${SENDILLO_API_URL}${endpoint}`;
+  console.log(`[Sendillo] ${options.method || 'GET'} ${url}`);
+  const response = await fetch(url, {
     ...options,
     headers: {
       'Authorization': `Bearer ${SENDILLO_API_KEY}`,
@@ -56,14 +58,27 @@ async function sendilloFetch<T>(endpoint: string, options: RequestInit = {}): Pr
     },
   });
 
-  const data = await response.json();
-  return data as T;
+  const text = await response.text();
+  try {
+    const data = JSON.parse(text);
+    console.log(`[Sendillo] Response ${response.status}:`, JSON.stringify(data).substring(0, 200));
+    return data as T;
+  } catch {
+    console.log(`[Sendillo] Non-JSON response (${response.status}):`, text.substring(0, 200));
+    return { success: false, error: { code: 'PARSE_ERROR', message: `HTTP ${response.status}: non-JSON response` } } as T;
+  }
 }
 
 export async function sendSms(params: SendSmsParams): Promise<SendSmsResponse> {
-  return sendilloFetch<SendSmsResponse>('/messaging/sms', {
+  const payload = {
+    from: params.from,
+    to: params.to,
+    body: params.body,
+    ...(params.clientRef ? { clientRef: params.clientRef } : {}),
+  };
+  return sendilloFetch<SendSmsResponse>('/api/v1/messages', {
     method: 'POST',
-    body: JSON.stringify(params),
+    body: JSON.stringify(payload),
   });
 }
 

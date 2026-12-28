@@ -10,7 +10,7 @@ create table if not exists sms_campaigns (
   morning_message text not null default '',
   evening_message text not null default '',
   morning_time time not null default '09:00',
-  evening_time time not null default '17:00',
+  evening_time time not null default '16:00',
   daily_limit int not null default 5000,
   batch_size int not null default 100,
   batch_delay_ms int not null default 1000,
@@ -18,6 +18,7 @@ create table if not exists sms_campaigns (
   total_uploaded int not null default 0,
   total_eligible int not null default 0,
   sendillo_from_number text not null default '',
+  csv_filename text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -55,6 +56,7 @@ create table if not exists sms_messages (
   campaign_id uuid references sms_campaigns(id) on delete set null,
   contact_id uuid references sms_campaign_contacts(id) on delete set null,
   direction text not null check (direction in ('outbound','inbound')),
+  phone text,
   body text not null,
   provider_id text,
   status text not null default 'pending',

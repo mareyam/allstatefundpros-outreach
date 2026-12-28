@@ -3,7 +3,20 @@ import { supabaseAdmin } from '@/lib/supabase';
 import Papa from 'papaparse';
 import { normalizePhone, isValidPhone } from '@/lib/phone-utils';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const { searchParams } = new URL(req.url);
+  const contactsListId = searchParams.get('contacts');
+
+  if (contactsListId) {
+    const { data, error } = await supabaseAdmin
+      .from('voice_call_list_contacts')
+      .select('id, phone, name, status, created_at')
+      .eq('list_id', contactsListId)
+      .order('created_at', { ascending: false });
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json(data);
+  }
+
   const { data, error } = await supabaseAdmin
     .from('voice_call_lists')
     .select('*')
@@ -14,7 +27,29 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const { name, assistantId, phoneNumberId, csvText } = await req.json();
+  const body = await req.json();
+
+  if (body.addContact) {
+    const { listId, phone, name: contactName } = body;
+    if (!listId || !phone) {
+      return NextResponse.json({ error: 'listId and phone required' }, { status: 400 });
+    }
+    const normalized = normalizePhone(phone);
+    const { error } = await supabaseAdmin.from('voice_call_list_contacts').insert({
+      list_id: listId,
+      phone: normalized,
+      name: contactName || null,
+    });
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    const { count } = await supabaseAdmin
+      .from('voice_call_list_contacts')
+      .select('*', { count: 'exact', head: true })
+      .eq('list_id', listId);
+    await supabaseAdmin.from('voice_call_lists').update({ total_contacts: count || 0 }).eq('id', listId);
+    return NextResponse.json({ success: true }, { status: 201 });
+  }
+
+  const { name, assistantId, phoneNumberId, csvText } = body;
 
   if (!name || !assistantId || !phoneNumberId) {
     return NextResponse.json({ error: 'name, assistantId, and phoneNumberId required' }, { status: 400 });
