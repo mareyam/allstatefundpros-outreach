@@ -14,6 +14,7 @@ const smsItems = [
 
 const voiceItems = [
   { href: '/voice', label: 'Voice AI Dialer' },
+  { href: '/voice/praxis', label: 'Praxis Dialer' },
   { href: '/voice/lists', label: 'Calling Lists' },
   { href: '/voice/history', label: 'Call History' },
   { href: '/voice/guardrails', label: 'Guardrails' },
