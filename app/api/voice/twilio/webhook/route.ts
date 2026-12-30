@@ -3,8 +3,16 @@ import { generateConferenceTwiml, generateLeadConferenceTwiml, generateHangupTwi
 
 export async function POST(request: NextRequest) {
   const url = new URL(request.url);
-  const type = url.searchParams.get('type');
-  const sessionId = url.searchParams.get('sessionId') || 'default';
+  let type = url.searchParams.get('type');
+  let sessionId = url.searchParams.get('sessionId');
+
+  // Agent WebRTC connections send params as POST form data, not URL query params
+  if (!type) {
+    const formData = await request.formData();
+    type = (formData.get('type') as string) || null;
+    sessionId = sessionId || (formData.get('sessionId') as string) || 'default';
+  }
+  sessionId = sessionId || 'default';
 
   if (type === 'agent') {
     const twiml = generateConferenceTwiml(sessionId);
