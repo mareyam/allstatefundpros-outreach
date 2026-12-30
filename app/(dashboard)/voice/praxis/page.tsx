@@ -273,6 +273,15 @@ export default function PraxisDialerPage() {
     }
   }
 
+  // Disconnect agent from current conference (before transitioning to next call)
+  function disconnectAgent() {
+    try {
+      const conn = connectionRef.current as { disconnect?: () => void } | null;
+      if (conn && typeof conn.disconnect === 'function') conn.disconnect();
+    } catch { /* */ }
+    connectionRef.current = null;
+  }
+
   // Connect agent to conference
   async function connectAgentToConference(sid: string): Promise<void> {
     try {
@@ -301,6 +310,9 @@ export default function PraxisDialerPage() {
   // Dial next contact
   async function dialNext(sid: string, listId: string, isFirst: boolean = false) {
     if (!sessionActiveRef.current) return;
+
+    // Disconnect agent from previous conference before dialing next
+    if (!isFirst) disconnectAgent();
 
     const action = isFirst ? 'start' : 'next';
     const payload = isFirst
@@ -339,9 +351,9 @@ export default function PraxisDialerPage() {
       if (isFirst) {
         setSessionId(newSessionId);
         sessionIdRef.current = newSessionId;
-        // Connect agent to conference
-        await connectAgentToConference(newSessionId);
       }
+      // (Re)connect agent to conference for every call
+      await connectAgentToConference(newSessionId);
 
       setCurrentCall({
         callSid: data.callSid,
@@ -606,8 +618,9 @@ export default function PraxisDialerPage() {
     setCallNotes('');
     setCurrentCall(null);
 
-    // Auto-dial next
+    // Disconnect agent then auto-dial next
     if (sessionActiveRef.current) {
+      disconnectAgent();
       setTimeout(() => {
         dialNext(sessionIdRef.current || '', selectedListIdRef.current);
       }, 1000);
@@ -621,6 +634,7 @@ export default function PraxisDialerPage() {
     setCurrentCall(null);
 
     if (sessionActiveRef.current) {
+      disconnectAgent();
       setTimeout(() => {
         dialNext(sessionIdRef.current || '', selectedListIdRef.current);
       }, 500);
