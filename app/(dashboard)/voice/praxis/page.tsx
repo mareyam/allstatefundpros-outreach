@@ -68,6 +68,13 @@ export default function PraxisDialerPage() {
   const [lists, setLists] = useState<VoiceCallList[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Import list
+  const [showImport, setShowImport] = useState(false);
+  const [importName, setImportName] = useState('');
+  const [importCsv, setImportCsv] = useState('');
+  const [importing, setImporting] = useState(false);
+  const importFileRef = useRef<HTMLInputElement>(null);
+
   // Session
   const [selectedListId, setSelectedListId] = useState('');
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>('idle');
@@ -110,19 +117,53 @@ export default function PraxisDialerPage() {
   useEffect(() => { selectedListIdRef.current = selectedListId; }, [selectedListId]);
 
   // Load lists
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await fetch('/api/voice/lists');
-        if (res.ok) {
-          const data = await res.json();
-          setLists(data);
-          if (data.length > 0) setSelectedListId(data[0].id);
+  const loadLists = useCallback(async (autoSelect?: string) => {
+    try {
+      const res = await fetch('/api/voice/lists');
+      if (res.ok) {
+        const data = await res.json();
+        setLists(data);
+        if (autoSelect) {
+          setSelectedListId(autoSelect);
+        } else if (data.length > 0 && !selectedListId) {
+          setSelectedListId(data[0].id);
         }
-      } catch { /* */ }
-      finally { setLoading(false); }
-    })();
-  }, []);
+      }
+    } catch { /* */ }
+    finally { setLoading(false); }
+  }, [selectedListId]);
+
+  useEffect(() => { loadLists(); }, []);
+
+  // Import list handler
+  async function handleImport() {
+    if (!importName || !importCsv) return;
+    setImporting(true);
+    try {
+      const res = await fetch('/api/voice/lists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: importName, csvText: importCsv }),
+      });
+      if (res.ok) {
+        const newList = await res.json();
+        setShowImport(false);
+        setImportName('');
+        setImportCsv('');
+        if (importFileRef.current) importFileRef.current.value = '';
+        await loadLists(newList.id);
+      }
+    } catch { /* */ }
+    finally { setImporting(false); }
+  }
+
+  function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => setImportCsv(evt.target?.result as string);
+    reader.readAsText(file);
+  }
 
   // Talk time ticker
   useEffect(() => {
@@ -549,17 +590,27 @@ export default function PraxisDialerPage() {
           {/* List selector */}
           <div>
             <label className="block text-xs font-medium text-muted-foreground mb-1.5">Calling list</label>
-            <select
-              value={selectedListId}
-              onChange={(e) => setSelectedListId(e.target.value)}
-              disabled={!isIdle}
-              className="w-full border border-border rounded-lg px-3 py-2 bg-background text-sm disabled:opacity-50"
-            >
-              <option value="">Choose a list...</option>
-              {lists.map(l => (
-                <option key={l.id} value={l.id}>{l.name} ({l.total_contacts} contacts)</option>
-              ))}
-            </select>
+            <div className="flex gap-2">
+              <select
+                value={selectedListId}
+                onChange={(e) => setSelectedListId(e.target.value)}
+                disabled={!isIdle}
+                className="flex-1 border border-border rounded-lg px-3 py-2 bg-background text-sm disabled:opacity-50"
+              >
+                <option value="">Choose a list...</option>
+                {lists.map(l => (
+                  <option key={l.id} value={l.id}>{l.name} ({l.total_contacts} contacts)</option>
+                ))}
+              </select>
+              {isIdle && (
+                <button
+                  onClick={() => setShowImport(!showImport)}
+                  className="px-3 py-2 border border-border rounded-lg bg-background text-sm hover:bg-muted/50 transition-colors whitespace-nowrap"
+                >
+                  + Import
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Mode (fixed to power) */}
@@ -637,6 +688,82 @@ export default function PraxisDialerPage() {
           ))}
         </div>
       </div>
+
+      {/* Import List Form */}
+      {showImport && isIdle && (
+        <div className="bg-card rounded-xl border border-border p-5 mb-4 max-w-xl space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold">Import calling list</h3>
+            <button onClick={() => setShowImport(false)} className="text-muted-foreground hover:text-foreground text-lg leading-none">&times;</button>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground mb-1">List name</label>
+            <input
+              type="text"
+              value={importName}
+              onChange={(e) => setImportName(e.target.value)}
+              className="w-full border border-border rounded-lg px-3 py-2 bg-background text-sm"
+              placeholder="e.g. December Leads"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground mb-1">Upload CSV</label>
+            <input
+              ref={importFileRef}
+              type="file"
+              accept=".csv"
+              onChange={handleImportFile}
+              className="w-full border border-border rounded-lg px-3 py-2 bg-background text-sm file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-sm file:bg-primary/20 file:text-primary cursor-pointer"
+            />
+            <p className="text-xs text-muted-foreground mt-1">CSV with columns: phone, name</p>
+          </div>
+          {importCsv && (
+            <p className="text-xs text-green-400">File loaded ({importCsv.split('\n').length - 1} rows)</p>
+          )}
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => { setShowImport(false); setImportName(''); setImportCsv(''); }}>Cancel</Button>
+            <Button onClick={handleImport} disabled={importing || !importName || !importCsv}>
+              {importing ? 'Importing...' : 'Import & select'}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Import List Form */}
+      {showImport && (
+        <div className="bg-card rounded-xl border border-border p-5 mb-4 max-w-xl space-y-4">
+          <h3 className="text-sm font-semibold">Import calling list</h3>
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground mb-1">List name</label>
+            <input
+              type="text"
+              value={importName}
+              onChange={(e) => setImportName(e.target.value)}
+              className="w-full border border-border rounded-lg px-3 py-2 bg-background text-sm"
+              placeholder="e.g. December Leads"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground mb-1">Upload CSV</label>
+            <input
+              ref={importFileRef}
+              type="file"
+              accept=".csv"
+              onChange={handleImportFile}
+              className="w-full border border-border rounded-lg px-3 py-2 bg-background text-sm file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-sm file:bg-primary/20 file:text-primary cursor-pointer"
+            />
+            <p className="text-xs text-muted-foreground mt-1">CSV with columns: phone, name</p>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => { setShowImport(false); setImportName(''); setImportCsv(''); }}>
+              Cancel
+            </Button>
+            <Button onClick={handleImport} disabled={importing || !importName || !importCsv}>
+              {importing ? 'Importing...' : 'Import & select'}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Two-Column Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-[5fr_6fr] gap-4 items-start">
