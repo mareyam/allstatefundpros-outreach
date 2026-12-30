@@ -61,11 +61,22 @@ async function handleStart(body: { listId: string }) {
     .eq('id', contact.id);
 
   // Make the outbound call
-  const call = await makeOutboundCall({
-    to: contact.phone,
-    sessionId,
-    contactId: contact.id,
-  });
+  let call;
+  try {
+    call = await makeOutboundCall({
+      to: contact.phone,
+      sessionId,
+      contactId: contact.id,
+    });
+  } catch (err) {
+    // Reset contact back to pending so it can be retried
+    await supabase
+      .from('voice_call_list_contacts')
+      .update({ status: 'pending' })
+      .eq('id', contact.id);
+    const msg = err instanceof Error ? err.message : 'Twilio call failed';
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
 
   // Insert call record (reusing voice_calls table, storing twilio SID in vapi_call_id column)
   const { data: callRecord } = await supabase
@@ -118,11 +129,21 @@ async function handleNext(body: { listId: string; sessionId: string }) {
     .eq('id', contact.id);
 
   // Make the outbound call
-  const call = await makeOutboundCall({
-    to: contact.phone,
-    sessionId,
-    contactId: contact.id,
-  });
+  let call;
+  try {
+    call = await makeOutboundCall({
+      to: contact.phone,
+      sessionId,
+      contactId: contact.id,
+    });
+  } catch (err) {
+    await supabase
+      .from('voice_call_list_contacts')
+      .update({ status: 'pending' })
+      .eq('id', contact.id);
+    const msg = err instanceof Error ? err.message : 'Twilio call failed';
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
 
   // Insert call record
   const { data: callRecord } = await supabase

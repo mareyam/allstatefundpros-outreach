@@ -266,7 +266,11 @@ export default function PraxisDialerPage() {
 
       if (data.error) {
         addEvent(`Error: ${data.error}`, 'skip');
-        // Try next contact after a brief delay
+        if (isFirst) {
+          addEvent('Could not start — check Twilio config', 'end');
+          stopSession();
+          return;
+        }
         setTimeout(() => {
           if (sessionActiveRef.current) dialNext(sid, listId);
         }, 2000);
@@ -306,6 +310,11 @@ export default function PraxisDialerPage() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Network error';
       addEvent(`Dial failed: ${msg}`, 'skip');
+      if (isFirst) {
+        addEvent('Could not start — check Twilio config', 'end');
+        stopSession();
+        return;
+      }
       setTimeout(() => {
         if (sessionActiveRef.current) dialNext(sid, listId);
       }, 3000);
@@ -722,42 +731,6 @@ export default function PraxisDialerPage() {
           )}
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => { setShowImport(false); setImportName(''); setImportCsv(''); }}>Cancel</Button>
-            <Button onClick={handleImport} disabled={importing || !importName || !importCsv}>
-              {importing ? 'Importing...' : 'Import & select'}
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Import List Form */}
-      {showImport && (
-        <div className="bg-card rounded-xl border border-border p-5 mb-4 max-w-xl space-y-4">
-          <h3 className="text-sm font-semibold">Import calling list</h3>
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1">List name</label>
-            <input
-              type="text"
-              value={importName}
-              onChange={(e) => setImportName(e.target.value)}
-              className="w-full border border-border rounded-lg px-3 py-2 bg-background text-sm"
-              placeholder="e.g. December Leads"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1">Upload CSV</label>
-            <input
-              ref={importFileRef}
-              type="file"
-              accept=".csv"
-              onChange={handleImportFile}
-              className="w-full border border-border rounded-lg px-3 py-2 bg-background text-sm file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-sm file:bg-primary/20 file:text-primary cursor-pointer"
-            />
-            <p className="text-xs text-muted-foreground mt-1">CSV with columns: phone, name</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => { setShowImport(false); setImportName(''); setImportCsv(''); }}>
-              Cancel
-            </Button>
             <Button onClick={handleImport} disabled={importing || !importName || !importCsv}>
               {importing ? 'Importing...' : 'Import & select'}
             </Button>
