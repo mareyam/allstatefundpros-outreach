@@ -75,6 +75,11 @@ export default function PraxisDialerPage() {
   const [importing, setImporting] = useState(false);
   const importFileRef = useRef<HTMLInputElement>(null);
 
+  // Manual dial
+  const [showManualDial, setShowManualDial] = useState(false);
+  const [manualPhone, setManualPhone] = useState('');
+  const [manualName, setManualName] = useState('');
+
   // Session
   const [selectedListId, setSelectedListId] = useState('');
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>('idle');
@@ -163,6 +168,59 @@ export default function PraxisDialerPage() {
     const reader = new FileReader();
     reader.onload = (evt) => setImportCsv(evt.target?.result as string);
     reader.readAsText(file);
+  }
+
+  // Manual dial handler
+  async function handleManualDial() {
+    if (!manualPhone) return;
+
+    const ready = await initTwilioDevice();
+    if (!ready) return;
+
+    setSessionStatus('active');
+    sessionActiveRef.current = true;
+    setStats({ attempts: 1, connected: 0, connectRate: 0, voicemail: 0, noAnswer: 0, errors: 0, talkSeconds: 0, queueRemaining: 0 });
+    setEvents([]);
+    setCurrentCall(null);
+    addEvent(`Manual dial: ${manualName || manualPhone}`);
+
+    try {
+      const res = await fetch('/api/voice/twilio/dial', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'manual', phone: manualPhone, name: manualName || undefined }),
+      });
+      const data = await res.json();
+
+      if (data.error) {
+        addEvent(`Error: ${data.error}`, 'skip');
+        stopSession();
+        return;
+      }
+
+      const sid = data.sessionId;
+      setSessionId(sid);
+      sessionIdRef.current = sid;
+      await connectAgentToConference(sid);
+
+      setCurrentCall({
+        callSid: data.callSid,
+        dbCallId: data.callRecord?.id || null,
+        contactId: 'manual',
+        phone: manualPhone,
+        name: manualName || null,
+        phase: 'dialing',
+        talkSeconds: 0,
+        startedAt: null,
+      });
+
+      setShowManualDial(false);
+      startStatusPolling(data.callSid, data.callRecord?.id, { id: 'manual', phone: manualPhone, name: manualName || null }, sid, '');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Network error';
+      addEvent(`Dial failed: ${msg}`, 'skip');
+      stopSession();
+    }
   }
 
   // Talk time ticker
@@ -588,9 +646,16 @@ export default function PraxisDialerPage() {
           <h1 className="text-2xl font-bold">Praxis Dialer</h1>
           <p className="text-muted-foreground mt-1">Power dialing with live browser audio — one lead at a time.</p>
         </div>
-        {micPermission === 'granted' && (
-          <Badge variant="success">Mic connected</Badge>
-        )}
+        <div className="flex items-center gap-2">
+          {isIdle && (
+            <Button variant="outline" onClick={() => setShowManualDial(!showManualDial)}>
+              Dial number
+            </Button>
+          )}
+          {micPermission === 'granted' && (
+            <Badge variant="success">Mic connected</Badge>
+          )}
+        </div>
       </div>
 
       {/* Controls Bar */}
@@ -734,6 +799,40 @@ export default function PraxisDialerPage() {
             <Button onClick={handleImport} disabled={importing || !importName || !importCsv}>
               {importing ? 'Importing...' : 'Import & select'}
             </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Manual Dial Form */}
+      {showManualDial && isIdle && (
+        <div className="bg-card rounded-xl border border-border p-5 mb-4 max-w-md space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold">Dial a number</h3>
+            <button onClick={() => setShowManualDial(false)} className="text-muted-foreground hover:text-foreground text-lg leading-none">&times;</button>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground mb-1">Phone number</label>
+            <input
+              type="tel"
+              value={manualPhone}
+              onChange={(e) => setManualPhone(e.target.value)}
+              className="w-full border border-border rounded-lg px-3 py-2 bg-background text-sm"
+              placeholder="+12125551234"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-muted-foreground mb-1">Name (optional)</label>
+            <input
+              type="text"
+              value={manualName}
+              onChange={(e) => setManualName(e.target.value)}
+              className="w-full border border-border rounded-lg px-3 py-2 bg-background text-sm"
+              placeholder="John Smith"
+            />
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => { setShowManualDial(false); setManualPhone(''); setManualName(''); }}>Cancel</Button>
+            <Button onClick={handleManualDial} disabled={!manualPhone}>Call now</Button>
           </div>
         </div>
       )}

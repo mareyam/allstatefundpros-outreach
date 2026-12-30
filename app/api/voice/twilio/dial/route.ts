@@ -23,6 +23,8 @@ export async function POST(request: NextRequest) {
         return handleStop(body);
       case 'disposition':
         return handleDisposition(body);
+      case 'manual':
+        return handleManual(body);
       default:
         return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
     }
@@ -234,4 +236,44 @@ async function handleDisposition(body: {
   }
 
   return NextResponse.json({ success: true });
+}
+
+async function handleManual(body: { phone: string; name?: string }) {
+  const { phone, name } = body;
+  if (!phone) {
+    return NextResponse.json({ error: 'phone is required' }, { status: 400 });
+  }
+
+  const sessionId = `m-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  let call;
+  try {
+    call = await makeOutboundCall({
+      to: phone,
+      sessionId,
+      contactId: 'manual',
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Twilio call failed';
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
+
+  const { data: callRecord } = await supabase
+    .from('voice_calls')
+    .insert({
+      vapi_call_id: call.sid,
+      phone,
+      name: name || null,
+      assistant_id: 'twilio-manual-dial',
+      phone_number_id: process.env.TWILIO_PHONE_NUMBER || '',
+      status: 'queued',
+    })
+    .select()
+    .single();
+
+  return NextResponse.json({
+    sessionId,
+    callSid: call.sid,
+    callRecord,
+  });
 }
