@@ -6,11 +6,11 @@ export async function POST(request: NextRequest) {
   let type = url.searchParams.get('type');
   let sessionId = url.searchParams.get('sessionId');
 
-  // Agent WebRTC connections send params as POST form data, not URL query params
-  if (!type) {
+  // Agent WebRTC sends sessionId as POST form data; type may be in URL or form data
+  if (!type || !sessionId) {
     const formData = await request.formData();
-    type = (formData.get('type') as string) || null;
-    sessionId = sessionId || (formData.get('sessionId') as string) || 'default';
+    if (!type) type = (formData.get('type') as string) || null;
+    if (!sessionId) sessionId = (formData.get('sessionId') as string) || null;
   }
   sessionId = sessionId || 'default';
 

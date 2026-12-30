@@ -726,7 +726,7 @@ export default function PraxisDialerPage() {
           <div>
             <label className="block text-xs font-medium text-muted-foreground mb-1.5">Outbound number</label>
             <div className="border border-border rounded-lg px-3 py-2 bg-background text-sm text-muted-foreground">
-              Twilio — {selectedList?.phone_number_id ? selectedList.phone_number_id.slice(0, 12) + '...' : 'Default'}
+              {process.env.NEXT_PUBLIC_TWILIO_PHONE_NUMBER || '+18634745887'}
             </div>
           </div>
 
