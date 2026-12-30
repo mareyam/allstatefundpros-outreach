@@ -56,10 +56,6 @@ export async function makeOutboundCall(params: {
     statusCallback: `${appUrl}/api/voice/twilio/status?sessionId=${params.sessionId}&contactId=${params.contactId}`,
     statusCallbackEvent: ['initiated', 'ringing', 'answered', 'completed'],
     statusCallbackMethod: 'POST',
-    machineDetection: 'DetectMessageEnd',
-    asyncAmd: 'true',
-    asyncAmdStatusCallback: `${appUrl}/api/voice/twilio/amd?sessionId=${params.sessionId}&contactId=${params.contactId}`,
-    asyncAmdStatusCallbackMethod: 'POST',
     timeout: 30,
   });
 

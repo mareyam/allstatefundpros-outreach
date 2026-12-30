@@ -446,25 +446,38 @@ export default function PraxisDialerPage() {
               setStats(prev => ({ ...prev, voicemail: prev.voicemail + 1 }));
               addEvent(`${contact.name || contact.phone} — Voicemail (skipped)`, 'vm');
               setCurrentCall(null);
-              // Auto-dial next
-              setTimeout(() => {
-                if (sessionActiveRef.current) dialNext(sid, listId);
-              }, 1500);
+              if (listId) {
+                setTimeout(() => {
+                  if (sessionActiveRef.current) dialNext(sid, listId);
+                }, 1500);
+              } else {
+                addEvent('Session ended');
+                stopSession();
+              }
             } else if (outcome === 'no_answer') {
               setStats(prev => ({ ...prev, noAnswer: prev.noAnswer + 1 }));
               addEvent(`${contact.name || contact.phone} — No answer`, 'cancel');
               setCurrentCall(null);
-              // Auto-dial next
-              setTimeout(() => {
-                if (sessionActiveRef.current) dialNext(sid, listId);
-              }, 1500);
+              if (listId) {
+                setTimeout(() => {
+                  if (sessionActiveRef.current) dialNext(sid, listId);
+                }, 1500);
+              } else {
+                addEvent('Session ended');
+                stopSession();
+              }
             } else if (outcome === 'error') {
               setStats(prev => ({ ...prev, errors: prev.errors + 1 }));
               addEvent(`${contact.name || contact.phone} — Failed`, 'skip');
               setCurrentCall(null);
-              setTimeout(() => {
-                if (sessionActiveRef.current) dialNext(sid, listId);
-              }, 2000);
+              if (listId) {
+                setTimeout(() => {
+                  if (sessionActiveRef.current) dialNext(sid, listId);
+                }, 2000);
+              } else {
+                addEvent('Session ended');
+                stopSession();
+              }
             } else {
               // Call completed (was connected, then ended) — go to wrap-up
               setCurrentCall(prev => {
